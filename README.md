@@ -1,5 +1,7 @@
 # GeoPulse 3D
 
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create/deploy-to-workers&repository=https://github.com/vendova/forgeopulse/tree/main)
+
 A site for the geography channel [@geopulse.3d](https://www.instagram.com/geopulse.3d/): an interactive globe, a row of generative "plates", and the copy that explains them.
 
 The whole thing is static. No framework, no build step, no dependencies at runtime.
