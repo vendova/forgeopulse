@@ -61,13 +61,7 @@
     this.cosLat = cosLat;
     this.lonRad = lon;
 
-    // coastline rings flattened into arrays with a break flag
-    var rings = window.GEOPULSE_COAST || [];
-    this.coast = rings.map(function (ring) {
-      var lons = new Float32Array(ring.length), lats = new Float32Array(ring.length);
-      for (var k = 0; k < ring.length; k++) { lons[k] = ring[k][0] * DEG; lats[k] = ring[k][1] * DEG; }
-      return { lons: lons, lats: lats, n: ring.length };
-    });
+    this._buildCoast();
 
     this.pins = (window.GEOPULSE ? window.GEOPULSE.plates : []).map(function (p) {
       return {
@@ -85,16 +79,27 @@
     this.links = [['suez', 'hormuz'], ['amu', 'nile'], ['jakobshavn', 'cape'], ['anatolia', 'suez']];
   };
 
+  Globe.prototype._buildCoast = function () {
+    var rings = window.GEOPULSE_COAST || [];
+    this.coast = rings.map(function (ring) {
+      var lons = new Float32Array(ring.length), lats = new Float32Array(ring.length);
+      for (var k = 0; k < ring.length; k++) { lons[k] = ring[k][0] * DEG; lats[k] = ring[k][1] * DEG; }
+      return { lons: lons, lats: lats, n: ring.length };
+    });
+  };
+
   Globe.prototype.resize = function () {
     var rect = this.holder.getBoundingClientRect();
     var w = Math.max(320, rect.width), h = Math.max(320, rect.height);
+    // The globe is a dot field: 2x buys nothing visible but doubles the buffer.
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var scale = Math.max(1, Math.min(dpr, Math.sqrt(1500000 / (w * h))));
     this.w = w; this.h = h;
-    this.canvas.width = Math.round(w * dpr);
-    this.canvas.height = Math.round(h * dpr);
+    this.canvas.width = Math.round(w * scale);
+    this.canvas.height = Math.round(h * scale);
     this.canvas.style.width = w + 'px';
     this.canvas.style.height = h + 'px';
-    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
     var wide = w > 900;
     this.cx = w * (wide ? 0.695 : 0.5);
@@ -107,6 +112,11 @@
     var self = this;
     var ro = new ResizeObserver(function () { self.resize(); });
     ro.observe(this.holder);
+
+    document.addEventListener('coast:ready', function () {
+      self._buildCoast();
+      self.last = performance.now();
+    });
 
     if ('IntersectionObserver' in window) {
       new IntersectionObserver(function (entries) {

@@ -285,43 +285,79 @@
   }
 
   /* ------------------------------------------------------------ art render */
-  function renderAll(list) {
-    list.forEach(function (item) {
-      if (!item.canvas.getBoundingClientRect().width) return;
-      item.canvas.dataset.aspect = item.opts.aspect || '4:3';
-      window.Plates.render(item.canvas, item.opts);
+  var coastPromise = null;
+  function ensureCoast() {
+    if (window.GEOPULSE_COAST) return Promise.resolve();
+    if (!coastPromise) {
+      coastPromise = new Promise(function (resolve) {
+        var sc = document.createElement('script');
+        sc.src = 'assets/data/coast.js';
+        sc.async = true;
+        sc.onload = function () {
+          document.dispatchEvent(new Event('coast:ready'));
+          resolve();
+        };
+        sc.onerror = resolve;
+        document.head.appendChild(sc);
+      });
+    }
+    return coastPromise;
+  }
+
+  function paint(el) {
+    if (el.dataset.art) {
+      var item = artRegistry.filter(function (a) { return a.canvas === el; })[0];
+      if (!item) return;
+      if (item.opts.kind === 'coast' && !window.GEOPULSE_COAST) {
+        ensureCoast().then(function () { paint(el); });
+        return;
+      }
+      el.dataset.aspect = item.opts.aspect || '4:3';
+      window.Plates.render(el, item.opts);
+    } else if (el.dataset.seriesArt !== undefined) {
+      var item2 = seriesArt[Number(el.dataset.seriesArt)];
+      if (item2) window.Plates.render(el, item2.opts);
+    } else if (el.dataset.proc) {
+      window.Plates.renderProcess(el, el.dataset.proc);
+    }
+    el.dataset.drawn = '1';
+  }
+
+  // Only repaint artwork that is already on screen; everything else stays at
+  // zero size until the observer reaches it.
+  function renderAll() {
+    $$('canvas[data-art], canvas[data-series-art], canvas[data-proc]').forEach(function (c) {
+      if (c.dataset.drawn === '1' && c.getBoundingClientRect().width) paint(c);
     });
   }
 
   var artObserver = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
     entries.forEach(function (entry) {
-      if (!entry.isIntersecting) return;
       var el = entry.target;
-      if (el.dataset.art) {
-        var item = artRegistry.filter(function (a) { return a.canvas === el; })[0];
-        if (item && !item.done) { item.done = true; window.Plates.render(el, item.opts); }
-      }
-      if (el.dataset.seriesArt !== undefined) {
-        var item2 = seriesArt[Number(el.dataset.seriesArt)];
-        if (item2) window.Plates.render(el, item2.opts);
-      }
-      if (el.dataset.proc) {
-        window.Plates.renderProcess(el, el.dataset.proc);
-        el.__visible = true;
-      }
-      artObserver.unobserve(el);
+      if (el.dataset.proc) el.__visible = entry.isIntersecting;
+      if (!entry.isIntersecting || el.dataset.drawn === '1') return;
+      paint(el);
     });
   }, { rootMargin: '260px' }) : null;
+
+  // Nine plates at full resolution hold ~40 MB of canvas pixels. Once a plate is
+  // far off screen its backing store is released and rebuilt on the way back.
+  var releaseObserver = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      var el = entry.target;
+      if (entry.isIntersecting || el.dataset.proc || el.dataset.drawn !== '1') return;
+      el.width = 0;
+      el.height = 0;
+      el.__g = null;
+      delete el.dataset.drawn;
+    });
+  }, { rootMargin: '1600px' }) : null;
 
   function observeArt() {
     $$('canvas[data-art], canvas[data-series-art], canvas[data-proc]').forEach(function (c) {
       if (artObserver) artObserver.observe(c);
-      else {
-        if (c.dataset.art) {
-          var item = artRegistry.filter(function (a) { return a.canvas === c; })[0];
-          if (item) window.Plates.render(c, item.opts);
-        } else if (c.dataset.proc) window.Plates.renderProcess(c, c.dataset.proc);
-      }
+      else paint(c);
+      if (releaseObserver) releaseObserver.observe(c);
     });
   }
 
@@ -375,9 +411,12 @@
 
     var opts = plateArtOpts(p);
     opts.aspect = '4:3';
-    requestAnimationFrame(function () {
-      window.Plates.render(modalCanvas, opts);
-    });
+    var paintModal = function () { window.Plates.render(modalCanvas, opts); };
+    if (opts.kind === 'coast' && !window.GEOPULSE_COAST) {
+      ensureCoast().then(function () { requestAnimationFrame(paintModal); });
+    } else {
+      requestAnimationFrame(paintModal);
+    }
 
     if (globe) globe.focus(p.lat, p.lon);
     try { history.replaceState(null, '', '#plate/' + id); } catch (err) {}
@@ -475,7 +514,12 @@
   function boot() {
     initGlobe();
     observeArt();
-    renderAll(artRegistry.concat(seriesArt));
+    if (window.requestIdleCallback) {
+      requestIdleCallback(function () { ensureCoast(); }, { timeout: 2500 });
+    } else {
+      setTimeout(function () { ensureCoast(); }, 2000);
+    }
+    renderAll();
     initFooterMap();
     if (!reduced) requestAnimationFrame(window.Plates.pulseLoop);
     else window.Plates.setPaused(true);
@@ -488,12 +532,12 @@
     boot();
     window.addEventListener('load', function () {
       loaded = true;
-      setTimeout(function () { renderAll(artRegistry.concat(seriesArt)); }, 300);
+      setTimeout(function () { renderAll(); }, 300);
     });
     if (document.fonts && document.fonts.ready) {
       document.fonts.ready.then(function () {
         loaded = true;
-        renderAll(artRegistry.concat(seriesArt));
+        renderAll();
         initFooterMap();
       });
     }
@@ -503,7 +547,7 @@
   window.addEventListener('resize', function () {
     clearTimeout(resizeT);
     resizeT = setTimeout(function () {
-      renderAll(artRegistry.concat(seriesArt));
+      renderAll();
       if (modal.classList.contains('is-open') && currentId) {
         var p = G.plates[plateIndex(currentId)];
         if (p) { var o = plateArtOpts(p); o.aspect = '4:3'; window.Plates.render(modalCanvas, o); }

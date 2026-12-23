@@ -51,16 +51,21 @@
   }
 
   /* ---------------------------------------------------------------- canvas */
+  // A 4:3 card at DPR 2 is ~2.4 M pixels, or 9.6 MB of backing store. Nine of
+  // those plus a modal is ~100 MB on a phone. Cap the total instead of the ratio.
+  var MAX_PIXELS = 900000;
+
   function prepare(canvas, cssW, cssH) {
-    var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var w = Math.round(cssW), h = Math.round(cssH);
     if (!w || !h) return null;
-    canvas.width = Math.round(w * dpr);
-    canvas.height = Math.round(h * dpr);
-    var ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-    return { ctx: ctx, w: w, h: h };
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var scale = Math.max(1, Math.min(dpr, Math.sqrt(MAX_PIXELS / (w * h))));
+    var pw = Math.round(w * scale), ph = Math.round(h * scale);
+    if (canvas.width !== pw) canvas.width = pw;
+    if (canvas.height !== ph) canvas.height = ph;
+    var ctx = canvas.getContext('2d', { alpha: false });
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    return { ctx: ctx, w: w, h: h, scale: scale };
   }
 
   function bg(ctx, w, h, tone, seed) {
@@ -633,7 +638,7 @@
     else {
       drawPulse(g, 0);
       canvas.__pulse = true;
-      processCanvases.push(canvas);
+      if (processCanvases.indexOf(canvas) === -1) processCanvases.push(canvas);
     }
   }
 
@@ -641,7 +646,14 @@
     if (paused) { requestAnimationFrame(pulseLoop); return; }
     processCanvases.forEach(function (c) {
       if (!c.__visible) return;
-      var g = prepare(c, c.getBoundingClientRect().width, c.getBoundingClientRect().height);
+      var rect = c.getBoundingClientRect();
+      var cssW = rect.width, cssH = rect.height;
+      // prepare() resizes the canvas, which reallocates its backing store, so it
+      // must only run again when the layout size actually changed.
+      var g = c.__g;
+      if (!g || Math.abs(g.w - cssW) > 1 || Math.abs(g.h - cssH) > 1) {
+        g = c.__g = prepare(c, cssW, cssH);
+      }
       if (g) drawPulse(g, now);
     });
     requestAnimationFrame(pulseLoop);
