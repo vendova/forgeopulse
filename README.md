@@ -102,7 +102,7 @@ The button clones this repository into your Cloudflare account, runs `wrangler d
 | --- | --- |
 | `wrangler.jsonc` | declares a Worker with static assets served from the repo root |
 | `.assetsignore` | keeps the repository furniture (git, skills, configs) out of the upload |
-| `_headers` | immutable caching for `/assets/*`, revalidate for HTML, plus `nosniff`, `SAMEORIGIN` and a `Permissions-Policy` |
+| `_headers` | one hour for scripts and data, immutable for fonts and images, revalidate for HTML, plus `nosniff`, `SAMEORIGIN` and a `Permissions-Policy` |
 | `package.json` | `wrangler` as the only dependency, with `dev` and `deploy` scripts |
 
 ### From your own terminal
@@ -127,6 +127,8 @@ npx vercel deploy --prod
 ```
 
 `vercel.json` adds the same caching and security headers there, with a day of `s-maxage` and a week of `stale-while-revalidate` for the HTML.
+
+Asset filenames are not content-hashed, so scripts and data are cached for an hour rather than a year: edit `content.js`, deploy, and a returning reader picks it up on their next visit. Fonts and images never change under the same name and keep the long cache.
 
 ## Credits
 
