@@ -53,15 +53,39 @@ Plates render lazily when they scroll into view, then re-render on resize. All o
 - The globe spin, the ticker, the pulse loops and the plate scanlines all stop from one control (`Pause motion`) and start paused when the system asks for reduced motion.
 - Body copy meets AA on both the bone and ink themes.
 
-## Deploy
+## Deploy in one click
 
-Push to a Vercel project; the repository is a plain static site, so no build command is needed.
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://dash.cloudflare.com/?to=/:account/workers-and-pages/create/deploy-to-workers&repository=https://github.com/vendova/forgeopulse/tree/main)
+
+The button clones this repository into your Cloudflare account, runs `wrangler deploy` and gives you a `*.workers.dev` URL. Nothing to configure: the site is static, so the Worker serves files and runs no code.
+
+### What makes it work
+
+| File | Job |
+| --- | --- |
+| `wrangler.jsonc` | declares a Worker with static assets served from the repo root |
+| `.assetsignore` | keeps the repository furniture (git, skills, configs) out of the upload |
+| `_headers` | immutable caching for `/assets/*`, revalidate for HTML, plus `nosniff`, `SAMEORIGIN` and a `Permissions-Policy` |
+| `package.json` | `wrangler` as the only dependency, with `dev` and `deploy` scripts |
+
+### From your own terminal
+
+```bash
+npm install
+npx wrangler login
+npm run deploy          # https://geopulse-3d.<subdomain>.workers.dev
+npm run dev             # local preview on :8787
+```
+
+### Vercel instead
+
+The same repository deploys to Vercel with no build command:
 
 ```bash
 vercel deploy --prod
 ```
 
-`vercel.json` sends `Cache-Control: immutable` for `/assets/*` and a day of `s-maxage` with a week of `stale-while-revalidate` for the HTML, plus `nosniff`, `SAMEORIGIN` and a restrictive `Permissions-Policy`.
+`vercel.json` sets the equivalent caching and security headers there.
 
 ## Credits
 
